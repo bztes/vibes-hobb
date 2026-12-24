@@ -166,10 +166,10 @@ What it does:
 - **Toggle.** The menu has a "Control other PC" switch that does the same thing
   as the hotkey. If the switch fails, for example because the other PC can't be
   reached, an error notification appears and the switch flips back.
-- **Status.** The menu shows whether the other PC is connected and which
-  backend is in use, the current hotkey, and the keyboards and mice the daemon
-  has grabbed. If the service isn't running, the menu says so and shows the
-  command to start it.
+  The switch is hidden while the other PC isn't connected.
+- **Status.** The current hotkey is shown next to the switch. A line below it
+  appears only when something is wrong: the service isn't running, the other PC
+  isn't connected, or no keyboard or mouse was found.
 - **On-screen notification.** Every switch shows a GNOME OSD saying
   "Keyboard & mouse → other PC" or "Keyboard & mouse → this PC". This happens
   however the switch was made: with the hotkey, the toggle, `busctl`, or
@@ -178,7 +178,7 @@ What it does:
   turn off while the other PC has control and come back on when control returns
   or the daemon stops. This also works on the lock screen. Handy when both PCs
   share a monitor that picks its input automatically.
-- **Settings.** "Settings…" in the menu (or `gnome-extensions prefs
+- **Settings.** "Settings" in the menu (or `gnome-extensions prefs
   hopp@hopp.local`) opens a preferences window for
   `/etc/hopp.conf`:
   - backend and hotkey

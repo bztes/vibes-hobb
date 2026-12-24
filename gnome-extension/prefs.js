@@ -65,18 +65,13 @@ export default class KvmPreferences extends ExtensionPreferences {
         errorGroup.visible = false;
         page.add(errorGroup);
 
-        const general = new Adw.PreferencesGroup({
-            title: 'General',
-            description: 'Changes are saved right away to /etc/hopp.conf. Each one briefly releases ' +
-                'your keyboards and mice, and returns control to this PC.',
-        });
+        const general = new Adw.PreferencesGroup({title: 'General'});
         page.add(general);
         const backend = combo('Backend', BACKENDS.map(b => b[1]), general);
-        backend.subtitle = 'How keyboard and mouse reach the other PC';
         const hotkey = entry('Hotkey', general);
         const monitorOff = new Adw.SwitchRow({
             title: 'Turn off monitors',
-            subtitle: 'Switch off this PC’s monitors while the other PC has control',
+            subtitle: 'While the other PC has control',
         });
         general.add(monitorOff);
 
@@ -102,10 +97,7 @@ export default class KvmPreferences extends ExtensionPreferences {
 
         const devices = new Adw.PreferencesGroup({title: 'Devices'});
         page.add(devices);
-        const auto = new Adw.SwitchRow({
-            title: 'All keyboards and mice',
-            subtitle: 'Grab every keyboard and mouse, including ones plugged in later',
-        });
+        const auto = new Adw.SwitchRow({title: 'All keyboards and mice'});
         devices.add(auto);
         let deviceRows = []; // [path, Adw.SwitchRow]
 

@@ -3,6 +3,7 @@
 // all the input grabbing and USB work; this is only a front-end, so the
 // hotkey keeps working even when the shell is locked, frozen or restarted.
 
+import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
@@ -36,6 +37,8 @@ const POWER_SAVE_OFF = 3;
 
 const ICON_LOCAL = 'input-keyboard-symbolic';
 const ICON_REMOTE = 'video-display-symbolic';
+
+const HINT_OPACITY = 160; // of 255; dims the text in light and dark themes alike
 
 function prettyHotkey(spec) {
     return (spec ?? '').split('+')
@@ -96,24 +99,37 @@ class KvmIndicator extends PanelMenu.Button {
             if (!this._syncing)
                 this._call(p => p.SetModeAsync(state ? 'remote' : 'local'));
         });
+        this._hotkey = new St.Label({
+            style_class: 'hopp-hint',
+            opacity: HINT_OPACITY,
+            y_expand: true,
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+        this._switch.insert_child_above(this._hotkey, this._switch.label);
         this.menu.addMenuItem(this._switch);
-        this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
 
-        this._statusItem = this._infoItem();
-        this._hotkeyItem = this._infoItem();
-        this._devicesItem = this._infoItem();
+        // Only visible when something is wrong.
+        this._statusItem = new PopupMenu.PopupMenuItem('', {reactive: false, can_focus: false});
+        this._statusItem.label.add_style_class_name('hopp-hint');
+        this.menu.addMenuItem(this._statusItem);
+
         this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
-        this.menu.addAction('Settings…', () => this._extension.openPreferences());
+        this.menu.addAction('Settings', () => this._extension.openPreferences());
 
         this._lastMode = null;
         this.sync();
     }
 
-    _infoItem() {
-        const item = new PopupMenu.PopupMenuItem('', {reactive: false, can_focus: false});
-        item.label.add_style_class_name('hopp-status');
-        this.menu.addMenuItem(item);
-        return item;
+    // What keeps the switch from working, or null if all is well.
+    _problem() {
+        const {proxy: p, running} = this._daemon;
+        if (!running)
+            return 'Hopp service is not running';
+        if (!p.Connected)
+            return 'Other PC is not connected';
+        if (!p.Devices?.length)
+            return 'No keyboard or mouse found';
+        return null;
     }
 
     async _call(fn) {
@@ -143,23 +159,13 @@ class KvmIndicator extends PanelMenu.Button {
         this._syncing = true;
         this._switch.setToggleState(remote);
         this._syncing = false;
-        this._switch.setSensitive(running);
+        // Nothing to switch to without the other PC, but always offer the way back.
+        this._switch.visible = remote || (running && p.Connected === true);
 
-        if (!running) {
-            this._statusItem.label.text = 'hopp service is not running';
-            this._hotkeyItem.label.text = 'sudo systemctl enable --now hopp';
-            this._devicesItem.visible = false;
-        } else {
-            this._statusItem.label.text = p.Connected
-                ? `Target connected (${p.Backend})`
-                : `Target not connected (${p.Backend})`;
-            this._hotkeyItem.label.text = `Hotkey: ${prettyHotkey(p.Hotkey)}`;
-            const devs = p.Devices ?? [];
-            this._devicesItem.label.text = devs.length
-                ? `Devices: ${devs.join(', ')}`
-                : 'No keyboards or mice grabbed';
-            this._devicesItem.visible = true;
-        }
+        this._hotkey.text = running ? prettyHotkey(p.Hotkey) : '';
+        const problem = this._problem();
+        this._statusItem.label.text = problem ?? '';
+        this._statusItem.visible = problem !== null;
 
         const mode = running ? p.Mode : null;
         if (this._lastMode !== null && mode !== null && mode !== this._lastMode)
