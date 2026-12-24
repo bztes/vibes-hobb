@@ -130,6 +130,7 @@ type runSettings struct {
 	token                              string
 	baud                               int
 	devices                            multi
+	monitorOff                         bool
 	noDBus, verbose                    bool
 }
 
@@ -149,6 +150,7 @@ func loadRun(args []string, quiet bool) (*runSettings, error) {
 	fs.StringVar(&st.hotkey, "hotkey", "ctrl+alt+k", "toggle combo, e.g. ctrl+alt+k, rightctrl+rightshift, scrolllock")
 	fs.Var(&st.devices, "device", "input device to grab (repeatable; default: autodetect + hotplug)")
 	fs.StringVar(&st.onSwitch, "on-switch", "", "shell command run after each switch ($HOPP_MODE = local|remote)")
+	fs.BoolVar(&st.monitorOff, "monitor-off", false, "turn this PC's monitors off in remote mode (done by the GNOME extension)")
 	fs.StringVar(&st.serial, "serial", "/dev/ttyUSB0", "ch9329: serial port")
 	fs.IntVar(&st.baud, "baud", 9600, "ch9329: baud rate")
 	fs.StringVar(&st.hidgKbd, "hidg-kbd", "/dev/hidg0", "gadget: keyboard node")
@@ -202,15 +204,16 @@ func (c *daemonConfig) Get() map[string][]string {
 		devs = []string{}
 	}
 	return map[string][]string{
-		"backend":    {st.backend},
-		"hotkey":     {st.hotkey},
-		"serial":     {st.serial},
-		"baud":       {strconv.Itoa(st.baud)},
-		"hidg-kbd":   {st.hidgKbd},
-		"hidg-mouse": {st.hidgMouse},
-		"target":     {st.target},
-		"token":      {st.token},
-		"device":     devs,
+		"backend":     {st.backend},
+		"hotkey":      {st.hotkey},
+		"monitor-off": {strconv.FormatBool(st.monitorOff)},
+		"serial":      {st.serial},
+		"baud":        {strconv.Itoa(st.baud)},
+		"hidg-kbd":    {st.hidgKbd},
+		"hidg-mouse":  {st.hidgMouse},
+		"target":      {st.target},
+		"token":       {st.token},
+		"device":      devs,
 	}
 }
 
@@ -285,7 +288,7 @@ func cmdRun(args []string) error {
 		}
 		sw := switcher.New(sink.New(drv), hk, paths, st.onSwitch)
 		if srv != nil {
-			srv.Attach(sw, st.backend, hk.String())
+			srv.Attach(sw, st.backend, hk.String(), st.monitorOff)
 		}
 		runCtx, cancel := context.WithCancel(ctx)
 		next := make(chan *runSettings, 1)

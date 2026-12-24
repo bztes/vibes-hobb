@@ -25,9 +25,14 @@ const IFACE_XML = `
     <property name="Backend" type="s" access="read"/>
     <property name="Hotkey" type="s" access="read"/>
     <property name="Devices" type="as" access="read"/>
+    <property name="MonitorOff" type="b" access="read"/>
   </interface>
 </node>`;
 const DaemonProxy = Gio.DBusProxy.makeProxyWrapper(IFACE_XML);
+
+// org.gnome.Mutter.DisplayConfig PowerSaveMode values
+const POWER_SAVE_ON = 0;
+const POWER_SAVE_OFF = 3;
 
 const ICON_LOCAL = 'input-keyboard-symbolic';
 const ICON_REMOTE = 'video-display-symbolic';
@@ -156,14 +161,89 @@ class KvmIndicator extends PanelMenu.Button {
     }
 });
 
-export default class KvmExtension extends Extension {
-    enable() {
-        this._indicator = new Indicator(this);
-        Main.panel.addToStatusArea(this.uuid, this._indicator);
+// Turns the monitors off while the other PC has control, if `monitor-off` is
+// set. Lives apart from the indicator because it must also work on the lock
+// screen: this PC idles, and usually locks itself, while the other one is used.
+class MonitorPower {
+    constructor() {
+        this._off = false;
+        this._cancellable = new Gio.Cancellable();
+        new DaemonProxy(Gio.DBus.system, BUS_NAME, OBJECT_PATH, (proxy, error) => {
+            if (error) {
+                if (!error.matches(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED))
+                    console.error(`hopp: cannot create D-Bus proxy: ${error.message}`);
+                return;
+            }
+            this._proxy = proxy;
+            this._propsId = proxy.connect('g-properties-changed', () => this._sync());
+            this._ownerId = proxy.connect('notify::g-name-owner', () => this._sync());
+            this._sync();
+        }, this._cancellable, Gio.DBusProxyFlags.NONE);
     }
 
+    _sync() {
+        const p = this._proxy;
+        // Without an owner the daemon is gone and this PC has its input back.
+        this._setOff(p.g_name_owner !== null && p.Mode === 'remote' && p.MonitorOff === true);
+    }
+
+    _setOff(off) {
+        if (off === this._off)
+            return; // in particular, never wake monitors we didn't turn off
+        this._off = off;
+        Gio.DBus.session.call(
+            'org.gnome.Mutter.DisplayConfig', '/org/gnome/Mutter/DisplayConfig',
+            'org.freedesktop.DBus.Properties', 'Set',
+            new GLib.Variant('(ssv)', ['org.gnome.Mutter.DisplayConfig', 'PowerSaveMode',
+                new GLib.Variant('i', off ? POWER_SAVE_OFF : POWER_SAVE_ON)]),
+            null, Gio.DBusCallFlags.NONE, -1, null, (conn, res) => {
+                try {
+                    conn.call_finish(res);
+                } catch (e) {
+                    console.error(`hopp: cannot turn monitors ${off ? 'off' : 'on'}: ${e.message}`);
+                }
+            });
+    }
+
+    destroy() {
+        this._cancellable.cancel();
+        if (this._proxy) {
+            this._proxy.disconnect(this._propsId);
+            this._proxy.disconnect(this._ownerId);
+            this._proxy = null;
+        }
+        this._setOff(false);
+    }
+}
+
+export default class KvmExtension extends Extension {
+    enable() {
+        this._monitorPower = new MonitorPower();
+        this._sessionId = Main.sessionMode.connect('updated', () => this._syncIndicator());
+        this._syncIndicator();
+    }
+
+    // The indicator is not shown on the lock screen.
+    _syncIndicator() {
+        const {currentMode, parentMode} = Main.sessionMode;
+        const show = currentMode === 'user' || parentMode === 'user';
+        if (show && !this._indicator) {
+            this._indicator = new Indicator(this);
+            Main.panel.addToStatusArea(this.uuid, this._indicator);
+        } else if (!show) {
+            this._indicator?.destroy();
+            this._indicator = null;
+        }
+    }
+
+    // unlock-dialog is in session-modes so that the monitors stay off when this
+    // PC locks itself while the other one has control (see MonitorPower).
     disable() {
+        Main.sessionMode.disconnect(this._sessionId);
+        this._sessionId = null;
         this._indicator?.destroy();
         this._indicator = null;
+        this._monitorPower.destroy();
+        this._monitorPower = null;
     }
 }

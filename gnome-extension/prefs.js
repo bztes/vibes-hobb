@@ -73,6 +73,11 @@ export default class KvmPreferences extends ExtensionPreferences {
         const backend = combo('Backend', BACKENDS.map(b => b[1]), general);
         backend.subtitle = 'How keyboard and mouse reach the other PC';
         const hotkey = entry('Hotkey', general);
+        const monitorOff = new Adw.SwitchRow({
+            title: 'Turn off monitors',
+            subtitle: 'Switch off this PC’s monitors while the other PC has control',
+        });
+        general.add(monitorOff);
 
         const ch9329 = new Adw.PreferencesGroup({title: 'CH9329 cable'});
         page.add(ch9329);
@@ -132,6 +137,7 @@ export default class KvmPreferences extends ExtensionPreferences {
             return {
                 'backend': [BACKENDS[backend.selected][0]],
                 'hotkey': one(hotkey.text),
+                'monitor-off': [String(monitorOff.active)],
                 'serial': one(serial.text),
                 'baud': [BAUDS[baud.selected]],
                 'hidg-kbd': one(hidgKbd.text),
@@ -170,6 +176,7 @@ export default class KvmPreferences extends ExtensionPreferences {
                 const first = k => cfg[k]?.[0] ?? '';
                 backend.selected = Math.max(0, BACKENDS.findIndex(b => b[0] === first('backend')));
                 hotkey.text = first('hotkey');
+                monitorOff.active = first('monitor-off') === 'true';
                 serial.text = first('serial');
                 baud.selected = Math.max(0, BAUDS.indexOf(first('baud')));
                 hidgKbd.text = first('hidg-kbd');

@@ -3,5 +3,6 @@
   "name": "Hopp",
   "description": "Top-bar indicator and toggle for the hopp software KVM: shows whether keyboard and mouse control this PC or the other one.",
   "shell-version": ["45", "46", "47", "48", "49", "50", "51"],
+  "session-modes": ["user", "unlock-dialog"],
   "version-name": "0.2.0"
 }

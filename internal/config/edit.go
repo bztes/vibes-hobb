@@ -18,7 +18,7 @@ import (
 // deliberately missing: it runs a shell command as root.
 var Editable = []string{
 	"backend", "hotkey", "serial", "baud", "hidg-kbd", "hidg-mouse",
-	"target", "token", "device",
+	"target", "token", "device", "monitor-off",
 }
 
 // Bauds are the UART rates the CH9329 supports.
@@ -69,6 +69,10 @@ func validateOne(k, v string) error {
 	case "hotkey":
 		_, err := keymap.ParseHotkey(v)
 		return err
+	case "monitor-off":
+		if v != "true" && v != "false" {
+			return fmt.Errorf("%q is not true or false", v)
+		}
 	case "baud":
 		n, err := strconv.Atoi(v)
 		if err != nil || !slices.Contains(Bauds, n) {

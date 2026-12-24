@@ -68,6 +68,8 @@ func TestValidate(t *testing.T) {
 		{"backend": {"net"}, "target": {"pi.local:7777"}, "token": {"s3cret"}},
 		{"serial": {"/dev/serial/by-id/usb-ch340"}, "baud": {"115200"}},
 		{"serial": {"/dev/ttyACM0"}},
+		{"monitor-off": {"true"}},
+		{"monitor-off": {"false"}},
 		{"hidg-kbd": {"/dev/hidg0"}, "device": {"/dev/input/by-id/usb-kbd", "/dev/input/event9"}},
 		{"hotkey": {"rightctrl+rightshift"}, "device": {}},
 	}
@@ -81,6 +83,7 @@ func TestValidate(t *testing.T) {
 		{"backend": {"usb"}},
 		{"hotkey": {"ctrl+nosuchkey"}},
 		{"baud": {"12345"}},
+		{"monitor-off": {"maybe"}},
 		{"serial": {"/dev/sda"}},
 		{"serial": {"/dev/disk/by-id/ata-x"}},
 		{"serial": {"/dev/../etc/shadow"}},

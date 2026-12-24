@@ -7,7 +7,8 @@
 //	             GetConfig() -> a{sas}              current settings
 //	             SetConfig(a{sas} values)           validate, save, reload
 //	             ListInputDevices() -> a(sssb)      path, name, kind, auto
-//	  properties Mode s, Connected b, Backend s, Hotkey s, Devices as
+//	  properties Mode s, Connected b, Backend s, Hotkey s, Devices as,
+//	             MonitorOff b
 //	             (PropertiesChanged is emitted)
 package dbusapi
 
@@ -123,11 +124,12 @@ func Start(cfg Config) (*Server, error) {
 	}
 	ro := func(v any) *prop.Prop { return &prop.Prop{Value: v, Emit: prop.EmitTrue} }
 	props, err := prop.Export(conn, Path, prop.Map{Interface: {
-		"Mode":      ro(switcher.Local),
-		"Connected": ro(false),
-		"Backend":   ro(""),
-		"Hotkey":    ro(""),
-		"Devices":   ro([]string{}),
+		"Mode":       ro(switcher.Local),
+		"Connected":  ro(false),
+		"Backend":    ro(""),
+		"Hotkey":     ro(""),
+		"Devices":    ro([]string{}),
+		"MonitorOff": ro(false),
 	}})
 	if err != nil {
 		conn.Close()
@@ -152,12 +154,16 @@ func Start(cfg Config) (*Server, error) {
 
 // Attach makes sw the switcher that Toggle/SetMode act on and publishes its
 // static settings. Called again after every config reload.
-func (s *Server) Attach(sw *switcher.Switcher, backend, hotkey string) {
+func (s *Server) Attach(sw *switcher.Switcher, backend, hotkey string, monitorOff bool) {
 	s.mu.Lock()
 	s.sw = sw
 	s.mu.Unlock()
+	// A new switcher always starts out local. Published first, so that enabling
+	// MonitorOff from remote mode doesn't blank the monitors for a moment.
+	s.set("Mode", switcher.Local)
 	s.set("Backend", backend)
 	s.set("Hotkey", hotkey)
+	s.set("MonitorOff", monitorOff)
 	sw.OnChange = s.Update
 }
 

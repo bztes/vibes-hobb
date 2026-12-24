@@ -174,10 +174,15 @@ What it does:
   "Keyboard & mouse → other PC" or "Keyboard & mouse → this PC". This happens
   however the switch was made: with the hotkey, the toggle, `busctl`, or
   automatically when the link drops.
+- **Monitors off (optional).** With `monitor-off = true`, this PC's monitors
+  turn off while the other PC has control and come back on when control returns
+  or the daemon stops. This also works on the lock screen. Handy when both PCs
+  share a monitor that picks its input automatically.
 - **Settings.** "Settings…" in the menu (or `gnome-extensions prefs
   hopp@hopp.local`) opens a preferences window for
   `/etc/hopp.conf`:
   - backend and hotkey
+  - whether to turn off the monitors while the other PC has control
   - the options for the selected backend: serial port and baud rate, gadget
     nodes, or relay address and token
   - which keyboards and mice to grab, either all of them or a chosen set. The
@@ -209,6 +214,7 @@ it by hand (then `sudo systemctl restart hopp`) or from the
 | `target`, `token` | | net: the relay's `host:port` and its shared secret |
 | `listen` | `:7777` | relay |
 | `device` | autodetect | Grab only these devices (repeatable). Without it, hotplugged devices are picked up automatically. |
+| `monitor-off` | `false` | `true` turns this PC's monitors off while the other PC has control. Needs the [GNOME extension](#gnome-shell-extension). |
 | `on-switch` | | Shell command run as root after every switch, with `$HOPP_MODE` set to `local` or `remote` |
 
 ## Behaviour
@@ -252,12 +258,12 @@ busctl call org.hopp.Daemon /org/hopp/Daemon org.hopp.Daemon1 SetMode s remote
   - `SetConfig(a{sas} values)` validates the given keys, saves them to the
     config file and reloads. An empty list resets a key to its default. Only
     `backend`, `hotkey`, `serial`, `baud`, `hidg-kbd`, `hidg-mouse`, `target`,
-    `token` and `device` are accepted. Device paths must point to a matching
+    `token`, `device` and `monitor-off` are accepted. Device paths must point to a matching
     device node: `/dev/tty*`, `/dev/hidgN` or `/dev/input/event*`.
   - `ListInputDevices() → a(sssb)` lists input devices as path, name, kind
     (`kbd`, `mouse`, `kbd+mouse` or `-`), and whether they're grabbed by
     default.
-- **Properties:** `Mode` (s), `Connected` (b), `Backend` (s), `Hotkey` (s), `Devices` (as), with change signals.
+- **Properties:** `Mode` (s), `Connected` (b), `Backend` (s), `Hotkey` (s), `Devices` (as), `MonitorOff` (b), with change signals.
 - **Permissions:** anyone can read the properties. Only members of `wheel` can
   call the methods, which means switching and reading or changing the settings.
   To use a different group, edit
