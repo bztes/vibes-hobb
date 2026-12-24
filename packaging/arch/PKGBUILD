@@ -1,0 +1,57 @@
+# Build from this checkout:  cd packaging/arch && makepkg -si
+pkgbase=hopp
+pkgname=(hopp gnome-shell-extension-hopp)
+pkgver=0.2.0
+pkgrel=1
+pkgdesc='Software KVM: hand keyboard and mouse to another PC over USB HID with a hotkey'
+arch=(x86_64 aarch64)
+url='https://localhost/hopp'
+license=(MIT)
+makedepends=(go)
+source=()
+
+_srcdir() { echo "$srcdir/$pkgbase"; }
+
+prepare() {
+  # Copy the checkout this PKGBUILD lives in (packaging/arch -> repo root).
+  local top="$startdir/../.."
+  rm -rf "$(_srcdir)"
+  mkdir -p "$(_srcdir)"
+  cp -a "$top"/{cmd,internal,dist,gnome-extension,go.mod,go.sum,Makefile,README.md} "$(_srcdir)/"
+  cd "$(_srcdir)"
+  go mod download
+}
+
+build() {
+  cd "$(_srcdir)"
+  export CGO_CPPFLAGS="${CPPFLAGS}"
+  export CGO_CFLAGS="${CFLAGS}"
+  export CGO_CXXFLAGS="${CXXFLAGS}"
+  export CGO_LDFLAGS="${LDFLAGS}"
+  make build VERSION="$pkgver" \
+    GOFLAGS="-buildmode=pie -trimpath -mod=readonly -modcacherw" \
+    EXTRA_LDFLAGS="-linkmode=external"
+}
+
+check() {
+  cd "$(_srcdir)"
+  go test ./...
+}
+
+package_hopp() {
+  pkgdesc='Software KVM: hand keyboard and mouse to another PC over USB HID with a hotkey'
+  depends=(glibc dbus systemd)
+  optdepends=('gnome-shell-extension-hopp: top-bar indicator and toggle for GNOME')
+  backup=(etc/hopp.conf)
+  install=hopp.install
+  cd "$(_srcdir)"
+  make install-daemon DESTDIR="$pkgdir"
+}
+
+package_gnome-shell-extension-hopp() {
+  pkgdesc='GNOME Shell indicator and toggle for the hopp software KVM'
+  arch=(any)
+  depends=(gnome-shell hopp)
+  cd "$(_srcdir)"
+  make install-extension DESTDIR="$pkgdir"
+}

@@ -1,0 +1,24 @@
+[Unit]
+Description=hopp software KVM (keyboard/mouse to another PC over USB HID)
+Documentation=file:///usr/share/doc/hopp/README.md
+After=systemd-udevd.service dbus.service
+
+[Service]
+ExecStart=/usr/bin/hopp run
+Restart=on-failure
+RestartSec=2
+# Needs /dev/input/*, /dev/uinput, the serial port / hidg nodes, the
+# system bus and its own config file; nothing else.
+ProtectSystem=strict
+ProtectHome=yes
+# The preferences window (D-Bus SetConfig) rewrites the config file.
+ReadWritePaths=-/etc/hopp.conf
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,16 @@
+# For a Raspberry Pi (USB gadget mode) plugged into the target PC.
+# Set `token` (and optionally `listen`) in /etc/hopp.conf.
+[Unit]
+Description=hopp USB HID relay
+Documentation=file:///usr/share/doc/hopp/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStartPre=/usr/lib/hopp/setup-gadget.sh
+ExecStart=/usr/bin/hopp relay
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

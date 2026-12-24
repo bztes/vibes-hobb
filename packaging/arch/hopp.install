@@ -1,0 +1,17 @@
+post_install() {
+  systemctl reload dbus.service 2>/dev/null || true
+  cat <<'MSG'
+==> hopp installed.
+    1. Plug in the CH9329 cable and set `serial` in /etc/hopp.conf
+       (stable name: ls /dev/serial/by-id/). Check devices: sudo hopp list
+    2. sudo systemctl enable --now hopp
+    3. GNOME indicator: gnome-extensions enable hopp@hopp.local
+       (log out and back in first on Wayland so the shell sees the new extension)
+    Toggle with Ctrl+Alt+K (change `hotkey` in /etc/hopp.conf).
+MSG
+}
+
+post_upgrade() {
+  systemctl reload dbus.service 2>/dev/null || true
+  systemctl try-restart hopp.service 2>/dev/null || true
+}

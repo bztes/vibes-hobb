@@ -1,0 +1,24 @@
+/hopp
+/hopp-arm64
+/packaging/arch/src/
+/packaging/arch/pkg/
+/packaging/arch/*.pkg.tar.*
+
+# Go
+*.test
+*.out
+coverage.*
+
+# GNOME extension bundles
+*.shell-extension.zip
+
+# Editors / OS
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store
+
+# Local env / secrets
+.env
+.env.*
