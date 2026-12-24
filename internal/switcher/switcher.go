@@ -517,6 +517,9 @@ func (s *Switcher) shutdown() {
 		s.drop(g)
 	}
 	s.target.Close()
+	// This PC has its input back; don't leave a stale "remote" published.
+	s.mode = Local
+	s.notify()
 }
 
 // ErrNotRunning is returned when the daemon is shutting down.

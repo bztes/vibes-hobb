@@ -43,11 +43,50 @@ function prettyHotkey(spec) {
         .join('+');
 }
 
+// The connection to the daemon, shared by everything in this extension. Calls
+// onChange whenever a property changes or the daemon comes or goes.
+class Daemon {
+    constructor(onChange) {
+        this.proxy = null; // until connected
+        this._cancellable = new Gio.Cancellable();
+        new DaemonProxy(Gio.DBus.system, BUS_NAME, OBJECT_PATH, (proxy, error) => {
+            if (error) {
+                if (!error.matches(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED))
+                    console.error(`hopp: cannot create D-Bus proxy: ${error.message}`);
+                return;
+            }
+            this.proxy = proxy;
+            this._propsId = proxy.connect('g-properties-changed', onChange);
+            this._ownerId = proxy.connect('notify::g-name-owner', onChange);
+            onChange();
+        }, this._cancellable, Gio.DBusProxyFlags.NONE);
+    }
+
+    get running() {
+        return this.proxy !== null && this.proxy.g_name_owner !== null;
+    }
+
+    // Without an owner the daemon is gone and this PC has its input back.
+    get remote() {
+        return this.running && this.proxy.Mode === 'remote';
+    }
+
+    destroy() {
+        this._cancellable.cancel();
+        if (this.proxy) {
+            this.proxy.disconnect(this._propsId);
+            this.proxy.disconnect(this._ownerId);
+            this.proxy = null;
+        }
+    }
+}
+
 const Indicator = GObject.registerClass(
 class KvmIndicator extends PanelMenu.Button {
-    _init(extension) {
+    _init(extension, daemon) {
         super._init(0.0, 'hopp');
         this._extension = extension;
+        this._daemon = daemon;
 
         this._icon = new St.Icon({icon_name: ICON_LOCAL, style_class: 'system-status-icon'});
         this.add_child(this._icon);
@@ -67,21 +106,7 @@ class KvmIndicator extends PanelMenu.Button {
         this.menu.addAction('Settings…', () => this._extension.openPreferences());
 
         this._lastMode = null;
-        this._proxy = null;
-        this._cancellable = new Gio.Cancellable();
-        new DaemonProxy(Gio.DBus.system, BUS_NAME, OBJECT_PATH, (proxy, error) => {
-            if (error) {
-                if (!error.matches(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED))
-                    console.error(`hopp: cannot create D-Bus proxy: ${error.message}`);
-                return;
-            }
-            this._proxy = proxy;
-            this._propsId = proxy.connect('g-properties-changed', () => this._sync());
-            this._ownerId = proxy.connect('notify::g-name-owner', () => this._sync());
-            this._sync();
-        }, this._cancellable, Gio.DBusProxyFlags.NONE);
-
-        this._sync();
+        this.sync();
     }
 
     _infoItem() {
@@ -92,22 +117,20 @@ class KvmIndicator extends PanelMenu.Button {
     }
 
     async _call(fn) {
-        if (!this._proxy)
+        if (!this._daemon.proxy)
             return;
         try {
-            await fn(this._proxy);
+            await fn(this._daemon.proxy);
         } catch (e) {
             if (e instanceof GLib.Error)
                 Gio.DBusError.strip_remote_error(e);
             Main.notifyError('hopp', e.message);
-            this._sync(); // revert the switch
+            this.sync(); // revert the switch
         }
     }
 
-    _sync() {
-        const p = this._proxy;
-        const running = p !== null && p.g_name_owner !== null;
-        const remote = running && p.Mode === 'remote';
+    sync() {
+        const {proxy: p, running, remote} = this._daemon;
 
         this._icon.icon_name = remote ? ICON_REMOTE : ICON_LOCAL;
         this._icon.remove_style_class_name('hopp-remote');
@@ -149,42 +172,19 @@ class KvmIndicator extends PanelMenu.Button {
         const label = remote ? 'Keyboard & mouse → other PC' : 'Keyboard & mouse → this PC';
         Main.osdWindowManager.showAll(icon, label, null, null);
     }
-
-    destroy() {
-        this._cancellable.cancel();
-        if (this._proxy) {
-            this._proxy.disconnect(this._propsId);
-            this._proxy.disconnect(this._ownerId);
-            this._proxy = null;
-        }
-        super.destroy();
-    }
 });
 
 // Turns the monitors off while the other PC has control, if `monitor-off` is
 // set. Lives apart from the indicator because it must also work on the lock
 // screen: this PC idles, and usually locks itself, while the other one is used.
 class MonitorPower {
-    constructor() {
+    constructor(daemon) {
+        this._daemon = daemon;
         this._off = false;
-        this._cancellable = new Gio.Cancellable();
-        new DaemonProxy(Gio.DBus.system, BUS_NAME, OBJECT_PATH, (proxy, error) => {
-            if (error) {
-                if (!error.matches(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED))
-                    console.error(`hopp: cannot create D-Bus proxy: ${error.message}`);
-                return;
-            }
-            this._proxy = proxy;
-            this._propsId = proxy.connect('g-properties-changed', () => this._sync());
-            this._ownerId = proxy.connect('notify::g-name-owner', () => this._sync());
-            this._sync();
-        }, this._cancellable, Gio.DBusProxyFlags.NONE);
     }
 
-    _sync() {
-        const p = this._proxy;
-        // Without an owner the daemon is gone and this PC has its input back.
-        this._setOff(p.g_name_owner !== null && p.Mode === 'remote' && p.MonitorOff === true);
+    sync() {
+        this._setOff(this._daemon.remote && this._daemon.proxy.MonitorOff === true);
     }
 
     _setOff(off) {
@@ -206,19 +206,17 @@ class MonitorPower {
     }
 
     destroy() {
-        this._cancellable.cancel();
-        if (this._proxy) {
-            this._proxy.disconnect(this._propsId);
-            this._proxy.disconnect(this._ownerId);
-            this._proxy = null;
-        }
         this._setOff(false);
     }
 }
 
 export default class KvmExtension extends Extension {
     enable() {
-        this._monitorPower = new MonitorPower();
+        this._daemon = new Daemon(() => {
+            this._monitorPower.sync();
+            this._indicator?.sync();
+        });
+        this._monitorPower = new MonitorPower(this._daemon);
         this._sessionId = Main.sessionMode.connect('updated', () => this._syncIndicator());
         this._syncIndicator();
     }
@@ -228,7 +226,7 @@ export default class KvmExtension extends Extension {
         const {currentMode, parentMode} = Main.sessionMode;
         const show = currentMode === 'user' || parentMode === 'user';
         if (show && !this._indicator) {
-            this._indicator = new Indicator(this);
+            this._indicator = new Indicator(this, this._daemon);
             Main.panel.addToStatusArea(this.uuid, this._indicator);
         } else if (!show) {
             this._indicator?.destroy();
@@ -241,9 +239,11 @@ export default class KvmExtension extends Extension {
     disable() {
         Main.sessionMode.disconnect(this._sessionId);
         this._sessionId = null;
+        this._daemon.destroy();
         this._indicator?.destroy();
         this._indicator = null;
         this._monitorPower.destroy();
         this._monitorPower = null;
+        this._daemon = null;
     }
 }

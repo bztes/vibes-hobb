@@ -158,9 +158,6 @@ func (s *Server) Attach(sw *switcher.Switcher, backend, hotkey string, monitorOf
 	s.mu.Lock()
 	s.sw = sw
 	s.mu.Unlock()
-	// A new switcher always starts out local. Published first, so that enabling
-	// MonitorOff from remote mode doesn't blank the monitors for a moment.
-	s.set("Mode", switcher.Local)
 	s.set("Backend", backend)
 	s.set("Hotkey", hotkey)
 	s.set("MonitorOff", monitorOff)
