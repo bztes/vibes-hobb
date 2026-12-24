@@ -188,8 +188,9 @@ What it does:
   - which keyboards and mice to grab, either all of them or a chosen set. The
     list shows the connected devices by their stable `/dev/input/by-id` path.
 
-  **Apply** sends only the values you changed to the daemon. The daemon checks
-  them, updates the config file (keeping its comments) and reloads without a
+  Changes are saved right away; there is no Apply button. Text fields are saved
+  when you press Enter or the check mark in the row. The daemon checks each
+  change, updates the config file (keeping its comments) and reloads without a
   restart. While it reloads, your devices are released and grabbed again, and
   control returns to this PC. If a value is rejected, the error appears in the
   window and the file stays as it was. `on-switch` can't be set here, because it

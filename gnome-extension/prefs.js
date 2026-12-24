@@ -1,6 +1,7 @@
 // Preferences: edits /etc/hopp.conf through the daemon's
 // GetConfig/SetConfig D-Bus methods. The daemon validates every value,
-// writes the file and reloads itself; this window only collects input.
+// writes the file and reloads itself. Every change is saved on its own:
+// switches and lists at once, text when confirmed (check mark or Enter).
 
 import Adw from 'gi://Adw';
 import Gio from 'gi://Gio';
@@ -37,7 +38,7 @@ function call(method, params, replyType) {
 }
 
 function entry(title, group) {
-    const row = new Adw.EntryRow({title});
+    const row = new Adw.EntryRow({title, show_apply_button: true});
     group.add(row);
     return row;
 }
@@ -66,7 +67,7 @@ export default class KvmPreferences extends ExtensionPreferences {
 
         const general = new Adw.PreferencesGroup({
             title: 'General',
-            description: 'Saved to /etc/hopp.conf. Applying briefly releases and re-grabs ' +
+            description: 'Changes are saved right away to /etc/hopp.conf. Each one briefly releases ' +
                 'your keyboards and mice, and returns control to this PC.',
         });
         page.add(general);
@@ -96,7 +97,7 @@ export default class KvmPreferences extends ExtensionPreferences {
         });
         page.add(net);
         const target = entry('Relay address (host:port)', net);
-        const token = new Adw.PasswordEntryRow({title: 'Token'});
+        const token = new Adw.PasswordEntryRow({title: 'Token', show_apply_button: true});
         net.add(token);
 
         const devices = new Adw.PreferencesGroup({title: 'Devices'});
@@ -108,15 +109,7 @@ export default class KvmPreferences extends ExtensionPreferences {
         devices.add(auto);
         let deviceRows = []; // [path, Adw.SwitchRow]
 
-        const actions = new Adw.PreferencesGroup();
-        page.add(actions);
-        const apply = new Gtk.Button({
-            label: 'Apply', halign: Gtk.Align.CENTER,
-            css_classes: ['suggested-action', 'pill'],
-        });
-        actions.add(apply);
-
-        const form = [general, ch9329, gadget, net, devices, actions];
+        const form = [general, ch9329, gadget, net, devices];
         const showBackend = () => {
             const b = BACKENDS[backend.selected]?.[0];
             ch9329.visible = b === 'ch9329';
@@ -157,6 +150,12 @@ export default class KvmPreferences extends ExtensionPreferences {
                 const row = new Adw.SwitchRow({title, subtitle, active, sensitive: !auto.active});
                 devices.add(row);
                 deviceRows.push([path, row]);
+                row.connect('notify::active', () => {
+                    // No device chosen means all of them, so show it that way.
+                    if (!auto.active && !deviceRows.some(([, d]) => d.active))
+                        auto.active = true;
+                    save('device');
+                });
                 seen.add(path);
             };
             for (const [path, name, kind] of list) {
@@ -198,30 +197,79 @@ export default class KvmPreferences extends ExtensionPreferences {
             }
         };
 
-        apply.connect('clicked', async () => {
+        const entries = {
+            'hotkey': hotkey, 'serial': serial, 'hidg-kbd': hidgKbd,
+            'hidg-mouse': hidgMouse, 'target': target, 'token': token,
+        };
+
+        // Puts back the saved value of a switch or list after a failed save.
+        const revert = key => {
+            const value = loaded[key];
+            if (key === 'backend') {
+                backend.selected = BACKENDS.findIndex(b => b[0] === value[0]);
+            } else if (key === 'baud') {
+                baud.selected = BAUDS.indexOf(value[0]);
+            } else if (key === 'monitor-off') {
+                monitorOff.active = value[0] === 'true';
+            } else if (key === 'device') {
+                auto.active = value.length === 0;
+                for (const [path, row] of deviceRows)
+                    row.active = value.includes(path);
+            }
+        };
+
+        const saveNow = async keys => {
             if (!loaded)
                 return;
             const now = collect();
             const changed = {};
-            for (const [k, v] of Object.entries(now)) {
-                if (JSON.stringify(v) !== JSON.stringify(loaded[k]))
-                    changed[k] = v;
+            for (const k of keys) {
+                if (JSON.stringify(now[k]) !== JSON.stringify(loaded[k]))
+                    changed[k] = now[k];
             }
-            if (Object.keys(changed).length === 0) {
-                window.add_toast(new Adw.Toast({title: 'Nothing changed'}));
+            if (Object.keys(changed).length === 0)
+                return;
+            if (changed['backend']?.[0] === 'net' && now['target'].length === 0) {
+                // The daemon can't use this backend yet; saved with the address.
+                window.add_toast(new Adw.Toast({title: 'Enter the relay address to use the network relay'}));
                 return;
             }
-            apply.sensitive = false;
             try {
                 await call('SetConfig', new GLib.Variant('(a{sas})', [changed]), null);
-                window.add_toast(new Adw.Toast({title: 'Settings applied'}));
-                await load();
+                Object.assign(loaded, changed);
+                // An emptied field goes back to its default: show it.
+                const emptied = Object.keys(changed).filter(k => entries[k] && changed[k].length === 0);
+                if (emptied.length > 0) {
+                    const [cfg] = await call('GetConfig', null, '(a{sas})');
+                    for (const k of emptied) {
+                        entries[k].text = cfg[k]?.[0] ?? '';
+                        loaded[k] = collect()[k];
+                    }
+                }
             } catch (e) {
+                for (const k of Object.keys(changed)) {
+                    if (entries[k])
+                        entries[k].add_css_class('error'); // keep the text to correct it
+                    else
+                        revert(k);
+                }
                 window.add_toast(new Adw.Toast({title: GLib.markup_escape_text(e.message, -1), timeout: 8}));
-            } finally {
-                apply.sensitive = true;
             }
-        });
+        };
+        // One save at a time, in order.
+        let queue = Promise.resolve();
+        const save = (...keys) => {
+            queue = queue.then(() => saveNow(keys)).catch(logError);
+        };
+
+        backend.connect('notify::selected', () => save('backend'));
+        baud.connect('notify::selected', () => save('baud'));
+        monitorOff.connect('notify::active', () => save('monitor-off'));
+        auto.connect('notify::active', () => save('device'));
+        for (const [key, row] of Object.entries(entries)) {
+            row.connect('changed', () => row.remove_css_class('error'));
+            row.connect('apply', () => (key === 'target' ? save('target', 'backend') : save(key)));
+        }
         retry.connect('clicked', () => load());
 
         form.forEach(g => (g.visible = false));
