@@ -27,6 +27,7 @@ install-daemon:
 	install -Dm644 dist/hopp.service                  $(DESTDIR)$(PREFIX)/lib/systemd/system/hopp.service
 	install -Dm644 dist/hopp-relay.service            $(DESTDIR)$(PREFIX)/lib/systemd/system/hopp-relay.service
 	install -Dm644 dist/org.hopp.Daemon.conf          $(DESTDIR)$(PREFIX)/share/dbus-1/system.d/org.hopp.Daemon.conf
+	install -Dm644 dist/org.hopp.daemon.policy        $(DESTDIR)$(PREFIX)/share/polkit-1/actions/org.hopp.daemon.policy
 	install -Dm600 dist/hopp.conf                     $(DESTDIR)/etc/hopp.conf
 	install -Dm644 README.md                            $(DESTDIR)$(PREFIX)/share/doc/hopp/README.md
 

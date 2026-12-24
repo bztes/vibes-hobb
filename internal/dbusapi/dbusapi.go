@@ -10,6 +10,9 @@
 //	  properties Mode s, Connected b, Backend s, Hotkey s, Devices as,
 //	             MonitorOff b
 //	             (PropertiesChanged is emitted)
+//
+// Everyone may read the properties and list devices. Switching and the
+// settings are authorized by polkit (see polkit.go).
 package dbusapi
 
 import (
@@ -48,6 +51,8 @@ type Server struct {
 type methods struct {
 	s   *Server
 	cfg Config
+	// authorize reports whether the sender of msg may perform a polkit action.
+	authorize func(msg dbus.Message, action string) error
 }
 
 func dbusErr(err error) *dbus.Error {
@@ -60,9 +65,12 @@ func (m methods) switcher() *switcher.Switcher {
 	return m.s.sw
 }
 
-func (m methods) Toggle() *dbus.Error { return m.SetMode("") }
+func (m methods) Toggle(msg dbus.Message) *dbus.Error { return m.SetMode(msg, "") }
 
-func (m methods) SetMode(mode string) *dbus.Error {
+func (m methods) SetMode(msg dbus.Message, mode string) *dbus.Error {
+	if err := m.authorize(msg, actionSwitch); err != nil {
+		return dbusErr(err)
+	}
 	sw := m.switcher()
 	if sw == nil {
 		return dbusErr(switcher.ErrNotRunning)
@@ -73,11 +81,17 @@ func (m methods) SetMode(mode string) *dbus.Error {
 	return nil
 }
 
-func (m methods) GetConfig() (map[string][]string, *dbus.Error) {
+func (m methods) GetConfig(msg dbus.Message) (map[string][]string, *dbus.Error) {
+	if err := m.authorize(msg, actionConfigure); err != nil {
+		return nil, dbusErr(err)
+	}
 	return m.cfg.Get(), nil
 }
 
-func (m methods) SetConfig(values map[string][]string) *dbus.Error {
+func (m methods) SetConfig(msg dbus.Message, values map[string][]string) *dbus.Error {
+	if err := m.authorize(msg, actionConfigure); err != nil {
+		return dbusErr(err)
+	}
 	if err := m.cfg.Set(values); err != nil {
 		return dbusErr(err)
 	}
@@ -99,9 +113,9 @@ func (m methods) ListInputDevices() ([]deviceRow, *dbus.Error) {
 
 // Start connects to the system bus and exports the interface.
 func Start(cfg Config) (*Server, error) {
-	connect := dbus.ConnectSystemBus
+	connect, polkit := dbus.ConnectSystemBus, true
 	if os.Getenv("HOPP_BUS") == "session" { // for development/testing
-		connect = dbus.ConnectSessionBus
+		connect, polkit = dbus.ConnectSessionBus, false // private to its user
 	}
 	conn, err := connect()
 	if err != nil {
@@ -117,7 +131,12 @@ func Start(cfg Config) (*Server, error) {
 		return nil, fmt.Errorf("bus name %s already taken (another hopp running?)", BusName)
 	}
 	s := &Server{conn: conn}
-	m := methods{s: s, cfg: cfg}
+	m := methods{s: s, cfg: cfg, authorize: func(msg dbus.Message, action string) error {
+		if !polkit {
+			return nil
+		}
+		return checkPolkit(conn, msg, action)
+	}}
 	if err := conn.Export(m, Path, Interface); err != nil {
 		conn.Close()
 		return nil, err

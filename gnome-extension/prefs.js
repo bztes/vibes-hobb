@@ -2,6 +2,7 @@
 // GetConfig/SetConfig D-Bus methods. The daemon validates every value,
 // writes the file and reloads itself. Every change is saved on its own:
 // switches and lists at once, text when confirmed (check mark or Enter).
+// polkit asks for an admin password first and remembers it for a while.
 
 import Adw from 'gi://Adw';
 import Gio from 'gi://Gio';
@@ -21,11 +22,13 @@ const BACKENDS = [
 ];
 const BAUDS = ['9600', '19200', '38400', '57600', '115200'];
 
+const AUTH_TIMEOUT = 5 * 60 * 1000; // ms; leaves time to type the password
+
 function call(method, params, replyType) {
     return new Promise((resolve, reject) => {
         Gio.DBus.system.call(BUS_NAME, OBJECT_PATH, IFACE, method, params,
             replyType ? new GLib.VariantType(replyType) : null,
-            Gio.DBusCallFlags.NONE, 10000, null, (conn, res) => {
+            Gio.DBusCallFlags.ALLOW_INTERACTIVE_AUTHORIZATION, AUTH_TIMEOUT, null, (conn, res) => {
                 try {
                     resolve(conn.call_finish(res).recursiveUnpack());
                 } catch (e) {

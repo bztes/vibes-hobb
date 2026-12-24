@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>Hopp</vendor>
+
+  <!-- Whoever sits at this PC may switch; the hotkey lets them anyway. -->
+  <action id="org.hopp.daemon.switch">
+    <description>Switch the keyboard and mouse between PCs</description>
+    <message>Authentication is required to switch the keyboard and mouse to another PC</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+  </action>
+
+  <!-- The settings decide where all keystrokes go and include the relay token. -->
+  <action id="org.hopp.daemon.configure">
+    <description>Read and change the Hopp settings</description>
+    <message>Authentication is required to open or change the Hopp settings</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+  </action>
+</policyconfig>

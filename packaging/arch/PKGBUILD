@@ -40,7 +40,7 @@ check() {
 
 package_hopp() {
   pkgdesc='Software KVM: hand keyboard and mouse to another PC over USB HID with a hotkey'
-  depends=(glibc dbus systemd)
+  depends=(glibc dbus polkit systemd)
   optdepends=('gnome-shell-extension-hopp: top-bar indicator and toggle for GNOME')
   backup=(etc/hopp.conf)
   install=hopp.install
