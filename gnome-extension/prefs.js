@@ -77,6 +77,7 @@ export default class KvmPreferences extends ExtensionPreferences {
             subtitle: 'While the other PC has control',
         });
         general.add(monitorOff);
+        const monitorInput = entry('Monitor input of the other PC (e.g. hdmi1, empty: don’t switch)', general);
 
         const ch9329 = new Adw.PreferencesGroup({title: 'CH9329 cable'});
         page.add(ch9329);
@@ -126,6 +127,7 @@ export default class KvmPreferences extends ExtensionPreferences {
                 'backend': [BACKENDS[backend.selected][0]],
                 'hotkey': one(hotkey.text),
                 'monitor-off': [String(monitorOff.active)],
+                'monitor-input': one(monitorInput.text),
                 'serial': one(serial.text),
                 'baud': [BAUDS[baud.selected]],
                 'hidg-kbd': one(hidgKbd.text),
@@ -171,6 +173,7 @@ export default class KvmPreferences extends ExtensionPreferences {
                 backend.selected = Math.max(0, BACKENDS.findIndex(b => b[0] === first('backend')));
                 hotkey.text = first('hotkey');
                 monitorOff.active = first('monitor-off') === 'true';
+                monitorInput.text = first('monitor-input');
                 serial.text = first('serial');
                 baud.selected = Math.max(0, BAUDS.indexOf(first('baud')));
                 hidgKbd.text = first('hidg-kbd');
@@ -193,7 +196,7 @@ export default class KvmPreferences extends ExtensionPreferences {
         };
 
         const entries = {
-            'hotkey': hotkey, 'serial': serial, 'hidg-kbd': hidgKbd,
+            'hotkey': hotkey, 'monitor-input': monitorInput, 'serial': serial, 'hidg-kbd': hidgKbd,
             'hidg-mouse': hidgMouse, 'target': target, 'token': token,
         };
 

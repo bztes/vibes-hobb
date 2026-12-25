@@ -154,7 +154,33 @@ away.
 | `hidg-kbd`, `hidg-mouse` | `/dev/hidg0`, `/dev/hidg1` | `gadget` and relay |
 | `device` | all | Grab only this device (repeatable) |
 | `monitor-off` | `false` | Turn this PC's monitors off while the other PC has control (needs the extension) |
+| `monitor-input` | | Switch monitors to this input while the other PC has control, see [below](#switch-the-monitor-input) |
 | `on-switch` | | Command run as root after each switch; `$HOPP_MODE` is `local` or `remote` |
+
+### Switch the monitor input
+
+If a monitor is connected to both PCs, Hopp can switch it along with the
+keyboard and mouse. Set `monitor-input` to the input the *other* PC is plugged
+into:
+
+```ini
+monitor-input = hdmi1
+```
+
+Inputs are `hdmi1`, `hdmi2`, `dp1`, `dp2`, `usbc`, `dvi1`, `dvi2`, `vga1`,
+`vga2`, or a number if your monitor uses its own. This applies to all external
+monitors; to choose per monitor, use `DP-1:hdmi1, HDMI-A-1:dp2`. When control
+returns, each monitor goes back to the input it had before.
+
+`sudo hopp monitors` lists the connectors and their current inputs. To find an
+input's value, select that input on the monitor and run it again. If it reports
+that `i2c-dev` is not loaded, run `sudo modprobe i2c-dev`; the service does this
+itself.
+
+The monitor must support DDC/CI, which often has to be enabled in its menu. Some
+monitors only listen to the PC they are showing and can't be switched back this
+way; use the monitor's own button for those. Leave `monitor-off` disabled for
+monitors you switch.
 
 ## Good to know
 

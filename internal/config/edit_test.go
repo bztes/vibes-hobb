@@ -70,6 +70,9 @@ func TestValidate(t *testing.T) {
 		{"serial": {"/dev/ttyACM0"}},
 		{"monitor-off": {"true"}},
 		{"monitor-off": {"false"}},
+		{"monitor-input": {"hdmi1"}},
+		{"monitor-input": {"DP-1:hdmi1, HDMI-A-1:0x0f"}},
+		{"monitor-input": {}},
 		{"hidg-kbd": {"/dev/hidg0"}, "device": {"/dev/input/by-id/usb-kbd", "/dev/input/event9"}},
 		{"hotkey": {"rightctrl+rightshift"}, "device": {}},
 	}
@@ -84,6 +87,7 @@ func TestValidate(t *testing.T) {
 		{"hotkey": {"ctrl+nosuchkey"}},
 		{"baud": {"12345"}},
 		{"monitor-off": {"maybe"}},
+		{"monitor-input": {"tv"}},
 		{"serial": {"/dev/sda"}},
 		{"serial": {"/dev/disk/by-id/ata-x"}},
 		{"serial": {"/dev/../etc/shadow"}},

@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/bztes/vibes-hopp/internal/ddc"
 	"github.com/bztes/vibes-hopp/internal/keymap"
 )
 
@@ -18,7 +19,7 @@ import (
 // deliberately missing: it runs a shell command as root.
 var Editable = []string{
 	"backend", "hotkey", "serial", "baud", "hidg-kbd", "hidg-mouse",
-	"target", "token", "device", "monitor-off",
+	"target", "token", "device", "monitor-off", "monitor-input",
 }
 
 // Bauds are the UART rates the CH9329 supports.
@@ -73,6 +74,9 @@ func validateOne(k, v string) error {
 		if v != "true" && v != "false" {
 			return fmt.Errorf("%q is not true or false", v)
 		}
+	case "monitor-input":
+		_, err := ddc.ParseRules(v)
+		return err
 	case "baud":
 		n, err := strconv.Atoi(v)
 		if err != nil || !slices.Contains(Bauds, n) {

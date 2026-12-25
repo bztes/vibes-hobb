@@ -109,6 +109,9 @@ type Switcher struct {
 	onSwitch string
 	// OnChange is called (from the switcher goroutine) whenever Status changes.
 	OnChange func(Status)
+	// OnMode is called (from the switcher goroutine) after control moved to
+	// Local or Remote, also when shutting down. It must not block.
+	OnMode func(mode string)
 
 	mode       string
 	devices    map[string]*grabbed
@@ -396,6 +399,16 @@ func setBit(v, bit byte, on bool) byte {
 
 // -------------------------------------------------------------- switching --
 
+func (s *Switcher) setMode(to string) {
+	if to == s.mode {
+		return
+	}
+	s.mode = to
+	if s.OnMode != nil {
+		s.OnMode(to)
+	}
+}
+
 func (s *Switcher) switchTo(to string) error {
 	if to == s.mode {
 		return nil
@@ -418,7 +431,7 @@ func (s *Switcher) switchTo(to string) error {
 	// Keys still physically held (e.g. the hotkey's modifiers) must not
 	// leak to the new side; they are ignored until released.
 	s.suppressed = maps.Clone(s.down)
-	s.mode = to
+	s.setMode(to)
 	slog.Info("control switched", "to", to)
 	if s.onSwitch != "" {
 		cmd := exec.Command("/bin/sh", "-c", s.onSwitch)
@@ -518,7 +531,7 @@ func (s *Switcher) shutdown() {
 	}
 	s.target.Close()
 	// This PC has its input back; don't leave a stale "remote" published.
-	s.mode = Local
+	s.setMode(Local)
 	s.notify()
 }
 

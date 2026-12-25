@@ -1,14 +1,16 @@
 [Unit]
 Description=hopp software KVM (keyboard/mouse to another PC over USB HID)
 Documentation=file:///usr/share/doc/hopp/README.md
-After=systemd-udevd.service dbus.service
+# i2c-dev is needed for monitor-input.
+Wants=modprobe@i2c_dev.service
+After=systemd-udevd.service dbus.service modprobe@i2c_dev.service
 
 [Service]
 ExecStart=/usr/bin/hopp run
 Restart=on-failure
 RestartSec=2
-# Needs /dev/input/*, /dev/uinput, the serial port / hidg nodes, the
-# system bus and its own config file; nothing else.
+# Needs /dev/input/*, /dev/uinput, the serial port / hidg nodes,
+# /dev/i2c-* (monitor-input), the system bus and its own config file; nothing else.
 ProtectSystem=strict
 ProtectHome=yes
 # The preferences window (D-Bus SetConfig) rewrites the config file.

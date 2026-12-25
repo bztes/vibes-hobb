@@ -19,6 +19,7 @@ import (
 
 	"github.com/bztes/vibes-hopp/internal/config"
 	"github.com/bztes/vibes-hopp/internal/dbusapi"
+	"github.com/bztes/vibes-hopp/internal/ddc"
 	"github.com/bztes/vibes-hopp/internal/evdev"
 	"github.com/bztes/vibes-hopp/internal/keymap"
 	"github.com/bztes/vibes-hopp/internal/relay"
@@ -42,6 +43,7 @@ usage:
   hopp run [flags]            grab keyboards/mice, switch with the hotkey
   hopp relay [flags]          run on a USB-gadget board plugged into the target PC
   hopp list                   list input devices (* = grabbed by default)
+  hopp monitors               list external monitors and their current input
   hopp ch9329-baud [flags]    change the CH9329's UART baud rate
   hopp version
 
@@ -64,6 +66,8 @@ func main() {
 		err = cmdRelay(args)
 	case "list":
 		cmdList()
+	case "monitors":
+		cmdMonitors()
 	case "ch9329-baud":
 		err = cmdBaud(args)
 	case "version", "--version":
@@ -131,6 +135,7 @@ type runSettings struct {
 	baud                               int
 	devices                            multi
 	monitorOff                         bool
+	monitorInput                       string
 	noDBus, verbose                    bool
 }
 
@@ -151,6 +156,7 @@ func loadRun(args []string, quiet bool) (*runSettings, error) {
 	fs.Var(&st.devices, "device", "input device to grab (repeatable; default: autodetect + hotplug)")
 	fs.StringVar(&st.onSwitch, "on-switch", "", "shell command run after each switch ($HOPP_MODE = local|remote)")
 	fs.BoolVar(&st.monitorOff, "monitor-off", false, "turn this PC's monitors off in remote mode (done by the GNOME extension)")
+	fs.StringVar(&st.monitorInput, "monitor-input", "", "switch monitors to this input in remote mode, e.g. hdmi1 or DP-1:hdmi1,DP-2:dp2")
 	fs.StringVar(&st.serial, "serial", "/dev/ttyUSB0", "ch9329: serial port")
 	fs.IntVar(&st.baud, "baud", 9600, "ch9329: baud rate")
 	fs.StringVar(&st.hidgKbd, "hidg-kbd", "/dev/hidg0", "gadget: keyboard node")
@@ -171,6 +177,9 @@ func (st *runSettings) build() (*keymap.Hotkey, sink.Driver, error) {
 	hk, err := keymap.ParseHotkey(st.hotkey)
 	if err != nil {
 		return nil, nil, err
+	}
+	if _, err := ddc.ParseRules(st.monitorInput); err != nil {
+		return nil, nil, fmt.Errorf("monitor-input: %w", err)
 	}
 	switch st.backend {
 	case "ch9329":
@@ -204,16 +213,17 @@ func (c *daemonConfig) Get() map[string][]string {
 		devs = []string{}
 	}
 	return map[string][]string{
-		"backend":     {st.backend},
-		"hotkey":      {st.hotkey},
-		"monitor-off": {strconv.FormatBool(st.monitorOff)},
-		"serial":      {st.serial},
-		"baud":        {strconv.Itoa(st.baud)},
-		"hidg-kbd":    {st.hidgKbd},
-		"hidg-mouse":  {st.hidgMouse},
-		"target":      {st.target},
-		"token":       {st.token},
-		"device":      devs,
+		"backend":       {st.backend},
+		"hotkey":        {st.hotkey},
+		"monitor-off":   {strconv.FormatBool(st.monitorOff)},
+		"monitor-input": {st.monitorInput},
+		"serial":        {st.serial},
+		"baud":          {strconv.Itoa(st.baud)},
+		"hidg-kbd":      {st.hidgKbd},
+		"hidg-mouse":    {st.hidgMouse},
+		"target":        {st.target},
+		"token":         {st.token},
+		"device":        devs,
 	}
 }
 
@@ -290,6 +300,11 @@ func cmdRun(args []string) error {
 		if srv != nil {
 			srv.Attach(sw, st.backend, hk.String(), st.monitorOff)
 		}
+		var inputs *ddc.Switcher
+		if rules, _ := ddc.ParseRules(st.monitorInput); len(rules) > 0 { // checked by build
+			inputs = ddc.NewSwitcher(rules)
+			sw.OnMode = func(mode string) { inputs.Switch(mode == switcher.Remote) }
+		}
 		runCtx, cancel := context.WithCancel(ctx)
 		next := make(chan *runSettings, 1)
 		go func() {
@@ -302,6 +317,9 @@ func cmdRun(args []string) error {
 		}()
 		err := sw.Run(runCtx)
 		cancel()
+		if inputs != nil {
+			inputs.Close()
+		}
 		if err != nil || ctx.Err() != nil {
 			return err
 		}
@@ -366,6 +384,21 @@ func cmdList() {
 		return
 	}
 	fmt.Println("\n* = grabbed automatically when no --device is given")
+}
+
+func cmdMonitors() {
+	ms := ddc.Monitors()
+	if len(ms) == 0 {
+		fmt.Println("no external monitors found")
+	}
+	for _, m := range ms {
+		in, err := m.Input()
+		if err != nil {
+			fmt.Printf("%-12s <%v>\n", m.Connector, err)
+			continue
+		}
+		fmt.Printf("%-12s %s\n", m.Connector, ddc.InputName(in))
+	}
 }
 
 func cmdBaud(args []string) error {

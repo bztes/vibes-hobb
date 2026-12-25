@@ -3,6 +3,7 @@ package switcher
 import (
 	"bytes"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/bztes/vibes-hopp/internal/evdev"
@@ -210,5 +211,19 @@ func TestSixKeyRollover(t *testing.T) {
 	press(s, g, codes...)
 	if got := tgt.kbd[len(tgt.kbd)-1]; !bytes.Equal(got[2:], want[:6]) {
 		t.Errorf("6KRO report = % x", got)
+	}
+}
+
+func TestOnMode(t *testing.T) {
+	s, _, _, tgt := setup(t)
+	var got []string
+	s.OnMode = func(m string) { got = append(got, m) }
+	tgt.ok = false
+	s.switchTo(Remote) // fails: no call
+	tgt.ok = true
+	s.switchTo(Remote)
+	s.shutdown() // must give the monitors back
+	if !slices.Equal(got, []string{Remote, Local}) {
+		t.Errorf("got %v", got)
 	}
 }
